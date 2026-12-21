@@ -1,0 +1,1655 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>digibionic — คำนวณวันหมดประกัน, ติดตามงานซ่อม & คลังไฟล์</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Prompt & Sarabun -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'Sarabun', 'sans-serif'],
+            body: ['Sarabun', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      cursor: pointer;
+      opacity: 0.7;
+      transition: opacity 0.2s;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator:hover {
+      opacity: 1;
+    }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    .layer-fade {
+      animation: layerFade 0.22s ease-out;
+    }
+    @keyframes layerFade {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .hub-card {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .hub-card:hover {
+      transform: translateY(-4px);
+    }
+    .hub-card:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 antialiased pb-14">
+
+  <!-- ================= หน้าจอล็อกด้วยรหัสผ่านสำหรับคนในบริษัท ================= -->
+  <div id="authOverlay" class="fixed inset-0 z-50 bg-gradient-to-br from-slate-950 via-zinc-900 to-rose-950/90 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-200/80 p-6 sm:p-8 space-y-5 text-center relative overflow-hidden">
+      <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-zinc-800 via-red-600 to-rose-500"></div>
+      <div class="pt-2 flex flex-col items-center">
+        <svg viewBox="0 0 280 86" class="w-56 h-auto" role="img" aria-label="Digibionic Technology from Taiwan">
+          <path d="M52 14 C34 14 22 28 18 46 C15 58 20 70 31 73 C40 75 49 69 54 60 L66 36 C71 26 65 14 52 14 Z" fill="#3a3836"/>
+          <path d="M58 18 C75 18 82 32 76 47 C71 58 58 64 46 61" fill="none" stroke="#d11919" stroke-width="6.5" stroke-linecap="round"/>
+          <path d="M56 19 L42 52" fill="none" stroke="#d11919" stroke-width="4.5" stroke-linecap="round"/>
+          <circle cx="38" cy="54" r="6" fill="#d11919"/>
+          <text x="86" y="55" font-family="Prompt, sans-serif" font-size="38" font-weight="700" font-style="italic" letter-spacing="-0.5">
+            <tspan fill="#d11919">igi</tspan><tspan fill="#3a3836">bionic</tspan>
+          </text>
+          <line x1="68" y1="71" x2="96" y2="71" stroke="#3a3836" stroke-width="1.4"/>
+          <text x="166" y="74" text-anchor="middle" font-family="Prompt, sans-serif" font-size="11.5" font-style="italic" font-weight="500">
+            <tspan fill="#4b5563">Technology from </tspan><tspan fill="#d11919" font-weight="600">Taiwan</tspan>
+          </text>
+          <line x1="236" y1="71" x2="266" y2="71" stroke="#d11919" stroke-width="1.4"/>
+        </svg>
+        <p class="text-xs text-slate-500 font-body mt-2">กรุณากรอกรหัสผ่านสำหรับพนักงานเพื่อเข้าถึงระบบ</p>
+      </div>
+      <form id="authForm" class="space-y-3 text-left">
+        <div>
+          <label for="authUsernameInput" class="block text-xs font-semibold text-slate-700 mb-1">ชื่อผู้ใช้ (Username)</label>
+          <input type="text" id="authUsernameInput" required autocomplete="off" placeholder="กรอกชื่อผู้ใช้..."
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/25 focus:border-red-500 transition">
+        </div>
+        <div>
+          <label for="authPasscodeInput" class="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่านเข้าใช้งาน</label>
+          <input type="password" id="authPasscodeInput" required autocomplete="off" placeholder="กรอกรหัสผ่าน..."
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/25 focus:border-red-500 transition">
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+          <input type="checkbox" id="authRemember" checked class="accent-red-600 rounded">
+          <span>จำการเข้าสู่ระบบในเบราว์เซอร์นี้</span>
+        </label>
+        <p id="authError" class="hidden text-xs text-rose-600 font-medium bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-center">
+          ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง
+        </p>
+        <button type="submit"
+          class="w-full py-2.5 rounded-xl bg-gradient-to-r from-zinc-800 via-red-600 to-rose-600 hover:from-zinc-900 hover:via-red-700 hover:to-rose-700 text-white text-sm font-semibold shadow-md shadow-red-600/20 transition cursor-pointer">
+          เข้าสู่ระบบ
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Header & Centered Title + Back Button -->
+  <header class="bg-white border-b border-slate-200/90 shadow-sm sticky top-0 z-30">
+    <div class="h-1 bg-gradient-to-r from-zinc-800 via-red-600 to-rose-500"></div>
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-col items-center gap-2 text-center">
+      <div class="w-full flex items-center justify-between gap-3">
+        <button type="button" id="btnBackHome"
+          class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium transition cursor-pointer shrink-0">
+          <span>&larr; ย้อนกลับ</span>
+        </button>
+        <div class="flex-1 flex flex-col items-center justify-center">
+          <svg viewBox="0 0 280 86" class="h-10 sm:h-11 w-auto" role="img" aria-label="Digibionic Technology from Taiwan">
+            <path d="M52 14 C34 14 22 28 18 46 C15 58 20 70 31 73 C40 75 49 69 54 60 L66 36 C71 26 65 14 52 14 Z" fill="#3a3836"/>
+            <path d="M58 18 C75 18 82 32 76 47 C71 58 58 64 46 61" fill="none" stroke="#d11919" stroke-width="6.5" stroke-linecap="round"/>
+            <path d="M56 19 L42 52" fill="none" stroke="#d11919" stroke-width="4.5" stroke-linecap="round"/>
+            <circle cx="38" cy="54" r="6" fill="#d11919"/>
+            <text x="86" y="55" font-family="Prompt, sans-serif" font-size="38" font-weight="700" font-style="italic" letter-spacing="-0.5">
+              <tspan fill="#d11919">igi</tspan><tspan fill="#3a3836">bionic</tspan>
+            </text>
+            <line x1="68" y1="71" x2="96" y2="71" stroke="#3a3836" stroke-width="1.4"/>
+            <text x="166" y="74" text-anchor="middle" font-family="Prompt, sans-serif" font-size="11.5" font-style="italic" font-weight="500">
+              <tspan fill="#4b5563">Technology from </tspan><tspan fill="#d11919" font-weight="600">Taiwan</tspan>
+            </text>
+            <line x1="236" y1="71" x2="266" y2="71" stroke="#d11919" stroke-width="1.4"/>
+          </svg>
+          <p class="text-[11px] sm:text-xs text-slate-500 font-medium tracking-tight">คำนวณวันหมดประกัน &bull; ติดตามงานซ่อม &bull; คลังไฟล์</p>
+        </div>
+        <button type="button" id="btnLockApp" title="ออกจากระบบ / ล็อกหน้าจอ"
+          class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 hover:border-rose-200 text-xs font-medium transition cursor-pointer shrink-0">
+          <span>&#128274; ล็อก</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+
+    <!-- ================= หน้าหลัก ================= -->
+    <section id="panelHome" class="layer-fade py-4 sm:py-8">
+      <div class="max-w-4xl mx-auto text-center mb-6 sm:mb-8">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 text-red-700 border border-red-200/70 text-[11px] font-semibold mb-2">
+          Digibionic Service Hub
+        </span>
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900">เลือกหัวข้อที่ต้องการใช้งาน</h2>
+        <p class="text-sm text-slate-500 font-body mt-1">กดเข้าไปที่การ์ดแต่ละเมนูเพื่อใช้งานลูกเล่นด้านใน และสามารถกดย้อนกลับได้ทุกเมื่อ</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-4xl mx-auto">
+        <button type="button" data-mode="warranty"
+          class="mode-btn hub-card text-left bg-white rounded-3xl p-6 sm:p-7 border-2 border-slate-200/80 hover:border-blue-500 shadow-lg shadow-slate-200/70 flex flex-col justify-between min-h-[210px] cursor-pointer">
+          <div class="space-y-4">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center text-3xl shadow-md">
+              &#128737;&#65039;
+            </div>
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">คำนวณวันหมดประกัน</h3>
+              <p class="text-xs text-slate-500 font-body mt-1">ตรวจสอบวันหมดอายุ สัดส่วนคงเหลือ และส่งต่อเข้างานซ่อม</p>
+            </div>
+          </div>
+          <span class="mt-4 inline-flex items-center text-xs font-semibold text-blue-600">กดเพื่อเข้าใช้งาน &rarr;</span>
+        </button>
+
+        <button type="button" data-mode="repair"
+          class="mode-btn hub-card text-left bg-white rounded-3xl p-6 sm:p-7 border-2 border-slate-200/80 hover:border-indigo-500 shadow-lg shadow-slate-200/70 flex flex-col justify-between min-h-[210px] cursor-pointer">
+          <div class="space-y-4">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center text-3xl shadow-md">
+              &#128736;&#65039;
+            </div>
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">ระบบติดตามงานซ่อม</h3>
+              <p class="text-xs text-slate-500 font-body mt-1">12 สาขา อัปเดตสถานะ แก้ไข/ลบข้อมูล และไทม์ไลน์หมายเหตุ</p>
+            </div>
+          </div>
+          <span id="homeRepairCount" class="mt-4 inline-flex items-center text-xs font-semibold text-indigo-600">กดเพื่อเข้าใช้งาน &rarr;</span>
+        </button>
+
+        <button type="button" data-mode="resources"
+          class="mode-btn hub-card text-left bg-white rounded-3xl p-6 sm:p-7 border-2 border-slate-200/80 hover:border-amber-500 shadow-lg shadow-slate-200/70 flex flex-col justify-between min-h-[210px] cursor-pointer">
+          <div class="space-y-4">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center text-3xl shadow-md">
+              &#128193;
+            </div>
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">คลังไฟล์ &amp; แบบฟอร์ม</h3>
+              <p class="text-xs text-slate-500 font-body mt-1">รวมลิงก์ฟอร์ม คู่มือ ไฟล์แนบ ติดดาว และแก้ไข/ลบรายการได้</p>
+            </div>
+          </div>
+          <span id="homeResourceCount" class="mt-4 inline-flex items-center text-xs font-semibold text-amber-600">กดเพื่อเข้าใช้งาน &rarr;</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= โหมด 1: คำนวณวันหมดประกัน ================= -->
+    <section id="panelWarranty" class="hidden layer-fade max-w-2xl mx-auto bg-white rounded-3xl shadow-xl shadow-slate-200/80 border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">คำนวณวันหมดประกันสินค้า</h2>
+          <p class="text-xs text-slate-300 font-body">ตรวจสอบวันสิ้นสุดความคุ้มครองและส่งต่อเข้าใบงานซ่อมได้ทันที</p>
+        </div>
+        <button type="button" id="btnSendToRepair"
+          class="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold transition cursor-pointer">
+          ส่งต่อไปแจ้งซ่อม &rarr;
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label for="purchaseDate" class="block text-xs font-semibold text-slate-700">วันที่ซื้อสินค้า / เริ่มรับประกัน</label>
+            <div class="flex gap-2">
+              <input type="date" id="purchaseDate"
+                class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+              <button type="button" id="btnToday"
+                class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 shrink-0 cursor-pointer">
+                วันนี้
+              </button>
+            </div>
+            <p id="purchaseDateThaiText" class="text-[11px] text-slate-500 font-body">-</p>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="warrantyYears" class="block text-xs font-semibold text-slate-700">ระยะเวลารับประกัน (ปี)</label>
+            <input type="number" id="warrantyYears" step="0.5" min="0" value="1"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+            <div class="flex flex-wrap gap-1.5 pt-0.5">
+              <button type="button" data-years="0.5" class="quick-btn px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer">6 เดือน</button>
+              <button type="button" data-years="1" class="quick-btn px-2.5 py-1 text-xs font-medium rounded-lg border border-blue-600 bg-blue-50 text-blue-700 cursor-pointer">1 ปี</button>
+              <button type="button" data-years="2" class="quick-btn px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer">2 ปี</button>
+              <button type="button" data-years="3" class="quick-btn px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer">3 ปี</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-semibold text-slate-700">เกณฑ์การนับวันประกัน</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-400 cursor-pointer">
+              <input type="radio" name="countingRule" value="exact" checked class="mt-0.5 accent-blue-600">
+              <span>
+                <span class="block text-xs font-semibold text-slate-800">นับวันชนวัน</span>
+                <span class="block text-[11px] text-slate-500 font-body">หมดอายุตรงกับวันที่ซื้อในปีถัดไป</span>
+              </span>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-400 cursor-pointer">
+              <input type="radio" name="countingRule" value="minusOne" class="mt-0.5 accent-blue-600">
+              <span>
+                <span class="block text-xs font-semibold text-slate-800">สิ้นสุดก่อน 1 วัน</span>
+                <span class="block text-[11px] text-slate-500 font-body">นับวันซื้อเป็นวันที่ 1 ของประกัน</span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <section id="resultCard" class="rounded-2xl p-5 sm:p-6 border bg-emerald-50/50 border-emerald-200 transition-all duration-300">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+            <span id="statusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-semibold bg-emerald-100 text-emerald-800">
+              <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="statusText">อยู่ในประกัน</span>
+            </span>
+            <span id="referenceTodayText" class="text-xs text-slate-500 font-body"></span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+            <div class="sm:col-span-7 space-y-1">
+              <p class="text-xs font-medium text-slate-500">วันหมดประกัน (Expiry Date)</p>
+              <p id="expiryDateThai" class="text-lg sm:text-xl font-bold text-slate-900 leading-snug">-</p>
+              <p id="expiryDateEng" class="text-xs sm:text-sm text-slate-500 font-body">-</p>
+            </div>
+            <div class="sm:col-span-5 sm:text-right bg-white/80 backdrop-blur-sm p-4 rounded-xl border border-slate-200/60 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 mb-0.5">จำนวนวันที่เหลือ</p>
+              <div class="flex items-baseline sm:justify-end gap-1.5">
+                <span id="daysRemainingNumber" class="text-3xl sm:text-4xl font-bold tracking-tight text-emerald-600">0</span>
+                <span class="text-sm font-medium text-slate-600">วัน</span>
+              </div>
+              <p id="breakdownText" class="text-xs text-slate-500 font-body mt-1">-</p>
+            </div>
+          </div>
+
+          <div class="mt-6 space-y-2">
+            <div class="flex justify-between text-xs font-medium text-slate-600">
+              <span>สัดส่วนระยะประกันที่เหลืออยู่</span>
+              <span id="percentageText">100%</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
+              <div id="progressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500 ease-out" style="width: 100%"></div>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400 font-body">
+              <span id="progressStartLabel">ซื้อ</span>
+              <span id="totalDaysLabel">รวม - วัน</span>
+              <span id="progressEndLabel">หมดอายุ</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+          <p id="copyFeedback" class="text-xs text-emerald-600 font-medium opacity-0 transition-opacity duration-200">
+            &#10003; คัดลอกสรุปข้อมูลเรียบร้อยแล้ว
+          </p>
+          <button type="button" id="btnCopySummary"
+            class="w-full sm:w-auto px-5 py-2.5 bg-slate-800 hover:bg-slate-900 active:scale-[0.98] text-white text-xs sm:text-sm font-medium rounded-xl shadow-sm transition cursor-pointer">
+            คัดลอกสรุปวันหมดประกัน
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= โหมด 2: ระบบติดตามงานซ่อม ================= -->
+    <section id="panelRepair" class="hidden layer-fade space-y-5">
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+            <div>
+              <p id="syncStatusText" class="text-sm font-semibold text-slate-800">โหมดออฟไลน์ (ยังไม่ได้เชื่อมต่อ URL)</p>
+              <p id="lastSyncText" class="text-xs text-slate-500 font-body">อัปเดตล่าสุด: -</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="pendingBadge" class="hidden text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+              รอซิงก์ 0 รายการ
+            </span>
+            <button type="button" id="btnRefreshSync"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition cursor-pointer disabled:opacity-60">
+              <span>&#8635; รีเฟรชข้อมูล</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input type="url" id="gasApiUrl"
+            placeholder="วาง Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)"
+            class="flex-1 text-xs px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition">
+          <button type="button" id="btnSaveApiUrl"
+            class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium shrink-0 transition cursor-pointer">
+            บันทึก &amp; เชื่อมต่อ
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-500 font-body">
+          เคล็ดลับ: หากต้องการให้พนักงานทุกคนเปิดเว็บแล้วเจอข้อมูลเดียวกันโดยไม่ต้องวาง URL เอง ให้นำ URL ของ Google Apps Script ไปใส่ในตัวแปร <code class="bg-slate-100 px-1.5 py-0.5 rounded">DEFAULT_GAS_API_URL</code> แล้วอัปโหลดไฟล์ขึ้นเว็บใหม่ครับ
+        </p>
+      </div>
+
+      <div class="bg-white p-2 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap gap-2">
+        <button type="button" data-rtab="create" class="rtab-btn flex-1 min-w-[120px] py-2.5 px-4 rounded-xl text-xs sm:text-sm font-medium bg-indigo-600 text-white transition cursor-pointer">
+          บันทึกงานซ่อม
+        </button>
+        <button type="button" data-rtab="search" class="rtab-btn flex-1 min-w-[120px] py-2.5 px-4 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+          ค้นหา / อัปเดตสถานะ
+        </button>
+        <button type="button" data-rtab="branches" class="rtab-btn flex-1 min-w-[120px] py-2.5 px-4 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+          สรุปแยกสาขา
+        </button>
+      </div>
+
+      <div id="rtabCreate" class="layer-fade bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+        <h2 class="text-lg font-semibold mb-4 text-slate-900">บันทึกงานซ่อมใหม่</h2>
+        <form id="repairForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label for="rBranch" class="block text-sm font-medium text-slate-700 mb-1">สาขา <span class="text-rose-500">*</span></label>
+            <select id="rBranch" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"></select>
+          </div>
+          <div>
+            <label for="rCustomer" class="block text-sm font-medium text-slate-700 mb-1">ชื่อลูกค้า <span class="text-rose-500">*</span></label>
+            <input type="text" id="rCustomer" required placeholder="เช่น คุณสมชาย ใจดี" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+          </div>
+          <div>
+            <label for="rModel" class="block text-sm font-medium text-slate-700 mb-1">รุ่นอุปกรณ์ <span class="text-rose-500">*</span></label>
+            <input type="text" id="rModel" required placeholder="ระบุรุ่น" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+          </div>
+          <div>
+            <label for="rReceiveDate" class="block text-sm font-medium text-slate-700 mb-1">วันที่รับอุปกรณ์ <span class="text-rose-500">*</span></label>
+            <input type="date" id="rReceiveDate" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+          </div>
+          <div>
+            <label for="rDueDate" class="block text-sm font-medium text-slate-700 mb-1">วันที่คาดว่าจะเสร็จ</label>
+            <input type="date" id="rDueDate" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+          </div>
+          <div>
+            <label for="rStatus" class="block text-sm font-medium text-slate-700 mb-1">สถานะงาน <span class="text-rose-500">*</span></label>
+            <select id="rStatus" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+              <option>รับอุปกรณ์แล้ว / รอส่งซ่อม</option>
+              <option>อยู่ระหว่างดำเนินการซ่อม</option>
+              <option>รออะไหล่</option>
+              <option>ซ่อมเสร็จแล้ว / รอลูกค้ารับ</option>
+              <option>ส่งมอบลูกค้าแล้ว</option>
+            </select>
+          </div>
+          <div>
+            <label for="rSendForm" class="block text-sm font-medium text-slate-700 mb-1">ส่งฟอร์มซ่อมให้ลูกค้า <span class="text-rose-500">*</span></label>
+            <select id="rSendForm" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+              <option value="ส่งแล้ว">ส่งแล้ว</option>
+              <option value="ยังไม่ได้ส่ง">ยังไม่ได้ส่ง</option>
+            </select>
+          </div>
+          <div>
+            <label for="rNote" class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุเริ่มต้น / ประวัติลูกค้า</label>
+            <input type="text" id="rNote" placeholder="โน้ตอาการหรือเงื่อนไขการรับประกัน" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+          </div>
+          <div class="md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+            <span id="repairToast" class="text-sm text-emerald-600 font-medium min-h-[20px]"></span>
+            <button type="submit" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-medium shadow-sm transition cursor-pointer">
+              บันทึกรายการ
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div id="rtabSearch" class="hidden layer-fade space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
+          <select id="filterBranch" class="md:col-span-3 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></select>
+          <select id="filterStatus" class="md:col-span-3 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+            <option value="ทั้งหมด">ทุกสถานะ</option>
+            <option>รับอุปกรณ์แล้ว / รอส่งซ่อม</option>
+            <option>อยู่ระหว่างดำเนินการซ่อม</option>
+            <option>รออะไหล่</option>
+            <option>ซ่อมเสร็จแล้ว / รอลูกค้ารับ</option>
+            <option>ส่งมอบลูกค้าแล้ว</option>
+          </select>
+          <input type="text" id="searchKeyword" placeholder="ค้นหาชื่อลูกค้า, รุ่น หรือหมายเหตุ..." class="md:col-span-4 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+          <button type="button" id="btnExportCsv" class="md:col-span-2 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium transition cursor-pointer">
+            Export CSV
+          </button>
+        </div>
+        <div id="repairList" class="space-y-3"></div>
+      </div>
+
+      <div id="rtabBranches" class="hidden layer-fade space-y-3">
+        <p class="text-xs text-slate-500 font-body px-1">คลิกที่การ์ดสาขาเพื่อดูรายการงานซ่อมของสาขานั้นทันที</p>
+        <div id="branchGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ================= โหมด 3: คลังไฟล์ & แบบฟอร์ม ================= -->
+    <section id="panelResources" class="hidden layer-fade space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-semibold text-slate-900">คลังไฟล์ &amp; แบบฟอร์มกลาง</h2>
+            <p class="text-xs text-slate-500 font-body">รวมลิงก์ฟอร์มซ่อม คู่มือ และไฟล์แนบไว้ที่เดียว ค้นหาและปักหมุดติดดาวได้ทันที</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" id="btnExportResourcesJson" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+              สำรองลิงก์ (JSON)
+            </button>
+            <label class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer transition">
+              นำเข้า JSON
+              <input type="file" id="importResourcesJson" accept="application/json" class="hidden">
+            </label>
+          </div>
+        </div>
+
+        <form id="resourceForm" class="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-slate-100">
+          <select id="resType" class="md:col-span-2 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+            <option value="link">ลิงก์ / ฟอร์ม</option>
+            <option value="file">ไฟล์แนบ</option>
+          </select>
+          <input type="text" id="resTitle" required placeholder="ชื่อรายการ เช่น แบบฟอร์มส่งซ่อมสาขาระยอง" class="md:col-span-4 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+          <select id="resCategory" class="md:col-span-3 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+            <option value="แบบฟอร์ม">แบบฟอร์ม</option>
+            <option value="คู่มือ / เทคนิค">คู่มือ / เทคนิค</option>
+            <option value="เอกสารประกัน">เอกสารประกัน</option>
+            <option value="สาขา / ติดต่อ">สาขา / ติดต่อ</option>
+          </select>
+          <input type="text" id="resTags" placeholder="แท็ก (คั่นด้วยจุลภาค)" class="md:col-span-3 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+
+          <div id="resUrlWrap" class="md:col-span-9">
+            <input type="url" id="resUrl" placeholder="https://forms.gle/... หรือลิงก์เอกสาร" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+          </div>
+          <div id="resFileWrap" class="md:col-span-9 hidden">
+            <input type="file" id="resFile" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm">
+          </div>
+          <button type="submit" class="md:col-span-3 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition cursor-pointer">
+            + เพิ่มเข้าคลัง
+          </button>
+        </form>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200/80 inline-flex gap-1.5">
+          <button type="button" id="resTabAll" data-restab="all" class="restab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-indigo-600 text-white transition cursor-pointer">
+            ทั้งหมด
+          </button>
+          <button type="button" id="resTabStarred" data-restab="starred" class="restab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+            &#11088; ติดดาว (<span id="starredCount">0</span>)
+          </button>
+        </div>
+        <span id="resourceToast" class="text-xs text-emerald-600 font-medium min-h-[18px]"></span>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <input type="text" id="resSearch" placeholder="ค้นหาชื่อฟอร์ม, แท็ก, หมวดหมู่ หรือชื่อไฟล์..." class="sm:col-span-8 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+        <select id="resFilterCategory" class="sm:col-span-4 px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm">
+          <option value="ทั้งหมด">ทุกหมวดหมู่</option>
+          <option value="แบบฟอร์ม">แบบฟอร์ม</option>
+          <option value="คู่มือ / เทคนิค">คู่มือ / เทคนิค</option>
+          <option value="เอกสารประกัน">เอกสารประกัน</option>
+          <option value="สาขา / ติดต่อ">สาขา / ติดต่อ</option>
+        </select>
+      </div>
+
+      <div id="resourceList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+  </main>
+
+  <!-- Modal แก้ไขข้อมูลงานซ่อม -->
+  <div id="editRepairModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="text-sm font-semibold">แก้ไขข้อมูลงานซ่อม <span id="editRepIdLabel" class="text-indigo-300 font-normal"></span></h3>
+        <button type="button" onclick="closeEditRepairModal()" class="text-slate-300 hover:text-white text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <form id="editRepairForm" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
+        <input type="hidden" id="editRepId">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">สาขา</label>
+          <select id="editRepBranch" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อลูกค้า *</label>
+          <input type="text" id="editRepCustomer" required class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-medium text-slate-600 mb-1">รุ่นอุปกรณ์ *</label>
+          <input type="text" id="editRepModel" required class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">วันที่รับอุปกรณ์</label>
+          <input type="date" id="editRepReceiveDate" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">วันที่คาดว่าจะเสร็จ</label>
+          <input type="date" id="editRepDueDate" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">สถานะงาน</label>
+          <select id="editRepStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ส่งฟอร์มซ่อมให้ลูกค้า</label>
+          <select id="editRepSendForm" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+            <option value="ส่งแล้ว">ส่งแล้ว</option>
+            <option value="ยังไม่ได้ส่ง">ยังไม่ได้ส่ง</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2 flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="closeEditRepairModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-medium cursor-pointer">ยกเลิก</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium cursor-pointer">บันทึกการแก้ไข</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal ยืนยันการลบ -->
+  <div id="confirmDeleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+      <div>
+        <h3 class="text-base font-bold text-slate-900">ยืนยันการลบข้อมูล</h3>
+        <p id="confirmDeleteMessage" class="text-sm text-slate-600 font-body mt-1">คุณต้องการลบรายการนี้ใช่หรือไม่?</p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="btnCancelDelete" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-medium cursor-pointer">ยกเลิก</button>
+        <button type="button" id="btnConfirmDelete" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium cursor-pointer">ยืนยันลบ</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BRANCHES = [
+      'เสนานิคม', 'บางกะปิ', 'บางแค', 'สะพานควาย', 'สามยอด', 'บางใหญ่',
+      'เชียงใหม่', 'ภูเก็ต', 'ระยอง', 'พัทยา', 'ขอนแก่น', 'อโศก'
+    ];
+
+    const STATUS_OPTIONS = [
+      'รับอุปกรณ์แล้ว / รอส่งซ่อม',
+      'อยู่ระหว่างดำเนินการซ่อม',
+      'รออะไหล่',
+      'ซ่อมเสร็จแล้ว / รอลูกค้ารับ',
+      'ส่งมอบลูกค้าแล้ว'
+    ];
+
+    const STORAGE_KEY = 'repair_tracking_suite_v1';
+    const API_URL_KEY = 'gas_repair_api_url_v1';
+    // วาง URL ของ Google Apps Script Web App ที่ Deploy แล้วที่นี่ เพื่อให้ทุกเครื่องเปิดมาแล้วซิงก์ข้อมูลกลางอัตโนมัติ
+    const DEFAULT_GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyijGM35fPW667wypFASPVDyo86zR1Z_DyeNndJX4mElUVQAhhwLwGMzq2ox7r3oDeX/exec';
+    const PENDING_KEY = 'gas_repair_pending_queue_v1';
+    const LAST_SYNC_KEY = 'gas_repair_last_sync_v1';
+    const RES_META_KEY = 'resource_hub_meta_v1';
+    const RES_DB_NAME = 'ResourceHubFilesDB';
+    const RES_STORE = 'files';
+    const COMPANY_USERNAME = 'digibionic';
+    const COMPANY_PASSCODE = '123456';
+    const AUTH_SESSION_KEY = 'company_hub_auth_v1';
+
+    let latestWarrantyMeta = { years: 1, expiryStr: '-', statusLabel: 'อยู่ในประกัน' };
+    let latestSummaryText = '';
+    let currentResourceTab = 'all';
+    const expandedNotes = new Set();
+    let pendingDeleteAction = null;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getCleanToday() {
+      const d = new Date();
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+
+    function toInputDate(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function nowStamp() {
+      const d = new Date();
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yy = d.getFullYear() + 543;
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm}/${yy} ${hh}:${min}`;
+    }
+
+    function formatThaiDate(dateObj) {
+      return dateObj.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+    }
+
+    function formatEngDate(dateObj) {
+      return dateObj.toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' });
+    }
+
+    function loadRepairs() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        const seed = [
+          {
+            id: 'REP-1001',
+            branch: 'ระยอง',
+            customer: 'คุณวิภาดา ทรัพย์ดี',
+            model: 'Signia Pure Charge&Go IX',
+            receiveDate: toInputDate(getCleanToday()),
+            dueDate: toInputDate(new Date(getCleanToday().getTime() + 7 * 86400000)),
+            status: 'อยู่ระหว่างดำเนินการซ่อม',
+            sendForm: 'ส่งแล้ว',
+            noteHistory: [{ text: 'รับเครื่องตรวจสอบอาการเสียงเบา เบื้องต้นทำความสะอาดและส่งช่างเช็กพอร์ตชาร์จ', timestamp: nowStamp() }]
+          },
+          {
+            id: 'REP-1002',
+            branch: 'พัทยา',
+            customer: 'คุณสมศักดิ์ ใจมั่น',
+            model: 'Phonak Audéo Lumity L70',
+            receiveDate: toInputDate(getCleanToday()),
+            dueDate: '',
+            status: 'รออะไหล่',
+            sendForm: 'ยังไม่ได้ส่ง',
+            noteHistory: [{ text: 'รออะไหล่ลำโพง Receiver จากคลังกลาง', timestamp: nowStamp() }]
+          }
+        ];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+        return seed;
+      }
+      try {
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr.map(item => ({
+          ...item,
+          noteHistory: Array.isArray(item.noteHistory) ? item.noteHistory : []
+        })) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function openConfirmDelete(message, onConfirm) {
+      const modal = document.getElementById('confirmDeleteModal');
+      const msgEl = document.getElementById('confirmDeleteMessage');
+      if (msgEl) msgEl.textContent = message;
+      pendingDeleteAction = onConfirm;
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeConfirmDelete() {
+      const modal = document.getElementById('confirmDeleteModal');
+      if (modal) modal.classList.add('hidden');
+      pendingDeleteAction = null;
+    }
+
+    function setMode(mode) {
+      const panels = {
+        home: document.getElementById('panelHome'),
+        warranty: document.getElementById('panelWarranty'),
+        repair: document.getElementById('panelRepair'),
+        resources: document.getElementById('panelResources')
+      };
+      Object.entries(panels).forEach(([key, el]) => {
+        if (el) el.classList.toggle('hidden', key !== mode);
+      });
+      const backBtn = document.getElementById('btnBackHome');
+      if (backBtn) backBtn.classList.toggle('hidden', mode === 'home');
+      if (mode === 'warranty') calculateWarranty();
+      if (mode === 'repair') {
+        renderRepairViews();
+        if (getApiUrl() && navigator.onLine) syncFromSheet(false);
+      }
+      if (mode === 'resources') {
+        renderResources();
+        if (getApiUrl() && navigator.onLine) syncResourcesFromSheet(false);
+      }
+      updateHomeCounts();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateHomeCounts() {
+      const rCount = loadRepairs().length;
+      const resCount = loadResources().length;
+      const rEl = document.getElementById('homeRepairCount');
+      const resEl = document.getElementById('homeResourceCount');
+      if (rEl) rEl.innerHTML = `มีทั้งหมด ${rCount} รายการ &rarr;`;
+      if (resEl) resEl.innerHTML = `มีทั้งหมด ${resCount} รายการ &rarr;`;
+    }
+
+    function calculateWarranty() {
+      const pInput = document.getElementById('purchaseDate');
+      const yInput = document.getElementById('warrantyYears');
+      if (!pInput || !yInput || !pInput.value) return;
+
+      const [yy, mm, dd] = pInput.value.split('-').map(Number);
+      const startDate = new Date(yy, mm - 1, dd);
+      const yearsVal = Math.max(0, parseFloat(yInput.value) || 0);
+      const rule = document.querySelector('input[name="countingRule"]:checked')?.value || 'exact';
+
+      const wholeMonths = Math.round(yearsVal * 12);
+      const expiryDate = new Date(startDate);
+      expiryDate.setMonth(expiryDate.getMonth() + wholeMonths);
+      if (rule === 'minusOne') expiryDate.setDate(expiryDate.getDate() - 1);
+
+      const today = getCleanToday();
+      const totalDays = Math.max(1, Math.round((expiryDate - startDate) / 86400000));
+      const remDays = Math.round((expiryDate - today) / 86400000);
+      const pct = Math.max(0, Math.min(100, Math.round((remDays / totalDays) * 100)));
+
+      document.getElementById('purchaseDateThaiText').textContent = `ตรงกับวันที่: ${formatThaiDate(startDate)}`;
+      document.getElementById('referenceTodayText').textContent = `อ้างอิงวันนี้: ${formatThaiDate(today)}`;
+      document.getElementById('expiryDateThai').textContent = formatThaiDate(expiryDate);
+      document.getElementById('expiryDateEng').textContent = formatEngDate(expiryDate);
+      document.getElementById('daysRemainingNumber').textContent = remDays.toLocaleString('th-TH');
+      document.getElementById('totalDaysLabel').textContent = `รวม ${totalDays.toLocaleString('th-TH')} วัน`;
+      document.getElementById('percentageText').textContent = `${pct}%`;
+
+      const bar = document.getElementById('progressBar');
+      const card = document.getElementById('resultCard');
+      const badge = document.getElementById('statusBadge');
+      const dot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      const numEl = document.getElementById('daysRemainingNumber');
+      const breakdownEl = document.getElementById('breakdownText');
+
+      bar.style.width = `${pct}%`;
+
+      let statusLabel = 'อยู่ในประกัน';
+      if (remDays < 0) {
+        statusLabel = 'หมดประกันแล้ว';
+        card.className = 'rounded-2xl p-5 sm:p-6 border bg-rose-50/70 border-rose-200 transition-all duration-300';
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-semibold bg-rose-100 text-rose-800';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        bar.className = 'h-full bg-rose-500 rounded-full transition-all duration-500 ease-out';
+        numEl.className = 'text-3xl sm:text-4xl font-bold tracking-tight text-rose-600';
+        breakdownEl.textContent = `เลยกำหนดมาแล้ว ${Math.abs(remDays).toLocaleString('th-TH')} วัน`;
+      } else if (remDays <= 30) {
+        statusLabel = 'ใกล้หมดประกัน';
+        card.className = 'rounded-2xl p-5 sm:p-6 border bg-amber-50/70 border-amber-200 transition-all duration-300';
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-semibold bg-amber-100 text-amber-800';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+        bar.className = 'h-full bg-amber-500 rounded-full transition-all duration-500 ease-out';
+        numEl.className = 'text-3xl sm:text-4xl font-bold tracking-tight text-amber-600';
+        breakdownEl.textContent = `เหลือเวลาอีก ${remDays} วันก่อนหมดอายุ`;
+      } else {
+        statusLabel = 'อยู่ในประกัน';
+        card.className = 'rounded-2xl p-5 sm:p-6 border bg-emerald-50/50 border-emerald-200 transition-all duration-300';
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-semibold bg-emerald-100 text-emerald-800';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        bar.className = 'h-full bg-emerald-500 rounded-full transition-all duration-500 ease-out';
+        numEl.className = 'text-3xl sm:text-4xl font-bold tracking-tight text-emerald-600';
+        breakdownEl.textContent = `ประมาณ ${Math.floor(remDays / 30)} เดือน ${remDays % 30} วัน`;
+      }
+      statusText.textContent = statusLabel;
+
+      document.querySelectorAll('.quick-btn').forEach(btn => {
+        const active = parseFloat(btn.dataset.years) === yearsVal;
+        btn.className = active
+          ? 'quick-btn px-2.5 py-1 text-xs font-medium rounded-lg border border-blue-600 bg-blue-50 text-blue-700 cursor-pointer'
+          : 'quick-btn px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer';
+      });
+
+      latestWarrantyMeta = { years: yearsVal, expiryStr: formatThaiDate(expiryDate), statusLabel };
+      latestSummaryText = `สรุปการรับประกัน (digibionic)\nวันที่ซื้อ: ${formatThaiDate(startDate)}\nระยะเวลา: ${yearsVal} ปี\nวันหมดประกัน: ${formatThaiDate(expiryDate)}\nสถานะ: ${statusLabel} (คงเหลือ ${remDays} วัน)`;
+    }
+
+    function copySummaryToClipboard() {
+      if (!latestSummaryText) calculateWarranty();
+      const temp = document.createElement('textarea');
+      temp.value = latestSummaryText;
+      temp.style.position = 'fixed';
+      temp.style.left = '-9999px';
+      document.body.appendChild(temp);
+      temp.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(temp);
+      const fb = document.getElementById('copyFeedback');
+      if (fb) {
+        fb.classList.remove('opacity-0');
+        setTimeout(() => fb.classList.add('opacity-0'), 2000);
+      }
+    }
+
+    function isUnlocked() {
+      return localStorage.getItem(AUTH_SESSION_KEY) === '1' || sessionStorage.getItem(AUTH_SESSION_KEY) === '1';
+    }
+
+    function applyAuthState() {
+      const overlay = document.getElementById('authOverlay');
+      if (!overlay) return;
+      const unlocked = isUnlocked();
+      overlay.classList.toggle('hidden', unlocked);
+      document.body.classList.toggle('overflow-hidden', !unlocked);
+      if (!unlocked) {
+        const userInput = document.getElementById('authUsernameInput');
+        if (userInput) setTimeout(() => userInput.focus(), 50);
+      }
+    }
+
+    function saveRepairs(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      updateHomeCounts();
+    }
+
+    function getApiUrl() {
+      const saved = (localStorage.getItem(API_URL_KEY) || '').trim();
+      return saved || DEFAULT_GAS_API_URL.trim();
+    }
+
+    function getPendingQueue() {
+      try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'); }
+      catch { return []; }
+    }
+
+    function savePendingQueue(queue) {
+      localStorage.setItem(PENDING_KEY, JSON.stringify(queue));
+      updateSyncUiBadge();
+    }
+
+    function updateSyncUiBadge(state, customText) {
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncStatusText');
+      const lastSync = document.getElementById('lastSyncText');
+      const pendingBadge = document.getElementById('pendingBadge');
+      const queue = getPendingQueue();
+
+      if (queue.length > 0) {
+        pendingBadge.textContent = `รอซิงก์ ${queue.length} รายการ`;
+        pendingBadge.classList.remove('hidden');
+      } else {
+        pendingBadge.classList.add('hidden');
+      }
+
+      if (!dot || !text || !lastSync) return;
+
+      const lastStamp = localStorage.getItem(LAST_SYNC_KEY) || '-';
+      lastSync.textContent = `อัปเดตล่าสุด: ${lastStamp}`;
+
+      if (state === 'syncing') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse shrink-0';
+        text.textContent = customText || 'กำลังซิงก์ข้อมูลกับ Google Sheets...';
+      } else if (state === 'online') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+        text.textContent = customText || 'ออนไลน์ (เชื่อมต่อ Google Sheets แล้ว)';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
+        text.textContent = customText || 'โหมดออฟไลน์ (แสดงข้อมูลในเครื่อง)';
+      }
+    }
+
+    async function flushPendingQueue() {
+      const apiUrl = getApiUrl();
+      if (!apiUrl || !navigator.onLine) return;
+      const queue = getPendingQueue();
+      if (!queue.length) return;
+
+      const remaining = [];
+      for (const payload of queue) {
+        try {
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          const json = await res.json();
+          if (!json || !json.ok) throw new Error('Sync failed');
+        } catch {
+          remaining.push(payload);
+        }
+      }
+      savePendingQueue(remaining);
+    }
+
+    async function sendToSheetOrQueue(payload) {
+      const apiUrl = getApiUrl();
+      if (!apiUrl || !navigator.onLine) {
+        const queue = getPendingQueue();
+        queue.push(payload);
+        savePendingQueue(queue);
+        updateSyncUiBadge('offline', apiUrl ? 'บันทึกในเครื่องแล้ว (รอซิงก์เมื่อออนไลน์)' : 'บันทึกในเครื่องเท่านั้น (ยังไม่ได้ตั้งค่าฐานข้อมูลกลาง)');
+        return { queued: true };
+      }
+      try {
+        updateSyncUiBadge('syncing', 'กำลังบันทึกขึ้น Google Sheets...');
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (json.ok) {
+          localStorage.setItem(LAST_SYNC_KEY, nowStamp());
+          updateSyncUiBadge('online');
+          return { ok: true };
+        }
+        throw new Error(json.error || 'Sync failed');
+      } catch {
+        const queue = getPendingQueue();
+        queue.push(payload);
+        savePendingQueue(queue);
+        updateSyncUiBadge('offline', 'เชื่อมต่อไม่สำเร็จ (เก็บเข้าคิวรอซิงก์แล้ว)');
+        return { queued: true };
+      }
+    }
+
+    async function syncFromSheet(showToast = false) {
+      const apiUrl = getApiUrl();
+      if (!apiUrl) {
+        updateSyncUiBadge('offline', 'โหมดออฟไลน์ (ยังไม่ได้เชื่อมต่อ URL)');
+        return;
+      }
+      if (!navigator.onLine) {
+        updateSyncUiBadge('offline', 'ไม่มีอินเทอร์เน็ต (แสดงข้อมูลในเครื่อง)');
+        return;
+      }
+      const btn = document.getElementById('btnRefreshSync');
+      if (btn) btn.disabled = true;
+      updateSyncUiBadge('syncing');
+      try {
+        await flushPendingQueue();
+        const res = await fetch(`${apiUrl}?action=list`);
+        const json = await res.json();
+        if (!json.ok || !Array.isArray(json.data)) throw new Error('Invalid response');
+        saveRepairs(json.data);
+        localStorage.setItem(LAST_SYNC_KEY, nowStamp());
+        updateSyncUiBadge('online');
+        renderRepairViews();
+        if (showToast) {
+          const toast = document.getElementById('repairToast');
+          toast.textContent = `✓ ซิงก์สำเร็จ ${json.data.length} รายการ`;
+          setTimeout(() => { toast.textContent = ''; }, 2500);
+        }
+      } catch {
+        updateSyncUiBadge('offline', 'ดึงข้อมูลไม่สำเร็จ (แสดงข้อมูลในเครื่อง)');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function setRepairTab(tab) {
+      ['create', 'search', 'branches'].forEach(t => {
+        document.getElementById(`rtab${t[0].toUpperCase() + t.slice(1)}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.rtab-btn').forEach(btn => {
+        const active = btn.dataset.rtab === tab;
+        btn.className = `rtab-btn flex-1 min-w-[120px] py-2.5 px-4 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
+          active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+        }`;
+      });
+      renderRepairViews();
+    }
+
+    function getStatusBadgeClass(status) {
+      if (status.includes('เสร็จแล้ว')) return 'bg-emerald-100 text-emerald-800';
+      if (status.includes('ส่งมอบ')) return 'bg-slate-800 text-white';
+      if (status.includes('ดำเนินการ')) return 'bg-blue-100 text-blue-800';
+      if (status.includes('รออะไหล่')) return 'bg-amber-100 text-amber-800';
+      return 'bg-slate-100 text-slate-700';
+    }
+
+    function renderRepairViews() {
+      const list = loadRepairs();
+      const branchFilter = document.getElementById('filterBranch').value;
+      const statusFilter = document.getElementById('filterStatus').value;
+      const kw = document.getElementById('searchKeyword').value.trim().toLowerCase();
+
+      const filtered = list.filter(item => {
+        if (branchFilter !== 'ทั้งหมด' && item.branch !== branchFilter) return false;
+        if (statusFilter !== 'ทั้งหมด' && item.status !== statusFilter) return false;
+        if (!kw) return true;
+        const notesText = item.noteHistory.map(n => n.text).join(' ').toLowerCase();
+        return item.customer.toLowerCase().includes(kw) ||
+               item.model.toLowerCase().includes(kw) ||
+               notesText.includes(kw);
+      });
+
+      const container = document.getElementById('repairList');
+      if (!filtered.length) {
+        container.innerHTML = '<div class="bg-white rounded-2xl p-8 text-center text-slate-500 border border-slate-200/80">ไม่พบรายการงานซ่อมที่ตรงกับเงื่อนไข</div>';
+      } else {
+        container.innerHTML = filtered.map(item => {
+          const latestNote = item.noteHistory[item.noteHistory.length - 1];
+          const isOpen = expandedNotes.has(item.id);
+          return `
+            <article class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="space-y-1">
+                  <span class="inline-flex items-center text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                    สาขา${escapeHtml(item.branch)}
+                  </span>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-base font-semibold text-slate-900">
+                      ${escapeHtml(item.customer)}
+                      <span class="text-sm font-normal text-slate-500">&bull; ${escapeHtml(item.model)}</span>
+                    </h3>
+                    <div class="inline-flex items-center gap-1">
+                      <button type="button" onclick="openEditRepairModal('${escapeHtml(item.id)}')"
+                        class="text-xs px-2.5 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-slate-700 hover:text-amber-700 transition cursor-pointer">
+                        แก้ไข
+                      </button>
+                      <button type="button" onclick="deleteRepairItem('${escapeHtml(item.id)}')"
+                        class="text-xs px-2.5 py-0.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 transition cursor-pointer">
+                        ลบ
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <span class="text-xs font-semibold px-3 py-1 rounded-full ${getStatusBadgeClass(item.status)}">
+                  ${escapeHtml(item.status)}
+                </span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-slate-600">
+                <div>รับเครื่อง: <strong>${escapeHtml(item.receiveDate || '-')}</strong></div>
+                <div>คาดว่าเสร็จ: <strong>${escapeHtml(item.dueDate || '-')}</strong></div>
+                <div>ฟอร์มลูกค้า: <strong class="${item.sendForm === 'ส่งแล้ว' ? 'text-emerald-700' : 'text-rose-600'}">${escapeHtml(item.sendForm)}</strong></div>
+              </div>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <select onchange="updateRepairField('${escapeHtml(item.id)}','status',this.value)"
+                  class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                  ${STATUS_OPTIONS.map(s => `<option value="${s}" ${s === item.status ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+                <select onchange="updateRepairField('${escapeHtml(item.id)}','sendForm',this.value)"
+                  class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                  <option value="ส่งแล้ว" ${item.sendForm === 'ส่งแล้ว' ? 'selected' : ''}>ส่งฟอร์มแล้ว</option>
+                  <option value="ยังไม่ได้ส่ง" ${item.sendForm === 'ยังไม่ได้ส่ง' ? 'selected' : ''}>ยังไม่ได้ส่งฟอร์ม</option>
+                </select>
+                <button type="button" onclick="toggleNotes('${escapeHtml(item.id)}')"
+                  class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium text-slate-700 transition cursor-pointer">
+                  ${isOpen ? 'ซ่อนประวัติหมายเหตุ' : `ดูประวัติหมายเหตุ (${item.noteHistory.length})`}
+                </button>
+              </div>
+              <p class="text-xs text-slate-600 bg-slate-50 px-3 py-2 rounded-xl font-body">
+                หมายเหตุล่าสุด: ${latestNote
+                  ? `<strong class="text-slate-800">${escapeHtml(latestNote.text)}</strong> <span class="text-slate-400">(${escapeHtml(latestNote.timestamp)})</span>`
+                  : '<span class="text-slate-400">ยังไม่มีหมายเหตุ</span>'}
+              </p>
+              ${isOpen ? `
+                <div class="border-t border-slate-100 pt-3 space-y-2.5">
+                  <div class="flex gap-2">
+                    <input type="text" id="noteInput-${escapeHtml(item.id)}" placeholder="เพิ่มหมายเหตุใหม่ลงในประวัติ..."
+                      class="flex-1 text-xs px-3 py-2 rounded-xl border border-slate-300">
+                    <button type="button" onclick="addNote('${escapeHtml(item.id)}')"
+                      class="text-xs px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium shrink-0 cursor-pointer">
+                      บันทึกโน้ต
+                    </button>
+                  </div>
+                  <div class="space-y-1.5 max-h-48 overflow-y-auto">
+                    ${[...item.noteHistory].reverse().map(n => `
+                      <div class="text-xs bg-slate-50 rounded-lg px-3 py-2 flex justify-between gap-3 border border-slate-100">
+                        <span class="font-body text-slate-700">${escapeHtml(n.text)}</span>
+                        <span class="text-slate-400 shrink-0">${escapeHtml(n.timestamp)}</span>
+                      </div>
+                    `).join('') || '<p class="text-xs text-slate-400">ไม่มีประวัติย้อนหลัง</p>'}
+                  </div>
+                </div>
+              ` : ''}
+            </article>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('branchGrid').innerHTML = BRANCHES.map(b => {
+        const count = list.filter(r => r.branch === b).length;
+        return `
+          <button type="button" onclick="filterByBranch('${b}')"
+            class="text-left bg-white rounded-2xl p-4 border border-slate-200 hover:border-indigo-500 hover:shadow-md transition shadow-sm cursor-pointer">
+            <p class="text-sm font-semibold text-slate-800">สาขา${b}</p>
+            <p class="text-2xl font-bold text-indigo-600 mt-1">${count}</p>
+            <p class="text-[11px] text-slate-400 font-body">รายการงานซ่อม</p>
+          </button>
+        `;
+      }).join('');
+    }
+
+    window.updateRepairField = (id, field, value) => {
+      const list = loadRepairs().map(r => r.id === id ? { ...r, [field]: value } : r);
+      saveRepairs(list);
+      renderRepairViews();
+      const updated = list.find(r => r.id === id);
+      if (updated) sendToSheetOrQueue({ action: 'update', item: updated });
+    };
+
+    window.toggleNotes = id => {
+      if (expandedNotes.has(id)) expandedNotes.delete(id);
+      else expandedNotes.add(id);
+      renderRepairViews();
+    };
+
+    window.addNote = id => {
+      const input = document.getElementById(`noteInput-${id}`);
+      if (!input) return;
+      const text = input.value.trim();
+      if (!text) return;
+      const list = loadRepairs().map(r => r.id === id ? {
+        ...r,
+        noteHistory: [...r.noteHistory, { text, timestamp: nowStamp() }]
+      } : r);
+      saveRepairs(list);
+      renderRepairViews();
+      const target = list.find(r => r.id === id);
+      if (target) sendToSheetOrQueue({ action: 'addNote', item: target, noteText: text });
+    };
+
+    window.filterByBranch = branch => {
+      document.getElementById('filterBranch').value = branch;
+      setRepairTab('search');
+    };
+
+    window.openEditRepairModal = id => {
+      const item = loadRepairs().find(r => r.id === id);
+      if (!item) return;
+      document.getElementById('editRepBranch').innerHTML = BRANCHES.map(b =>
+        `<option value="${b}" ${b === item.branch ? 'selected' : ''}>สาขา${b}</option>`
+      ).join('');
+      document.getElementById('editRepStatus').innerHTML = STATUS_OPTIONS.map(s =>
+        `<option value="${s}" ${s === item.status ? 'selected' : ''}>${s}</option>`
+      ).join('');
+      document.getElementById('editRepId').value = item.id;
+      document.getElementById('editRepIdLabel').textContent = `(${item.id})`;
+      document.getElementById('editRepCustomer').value = item.customer || '';
+      document.getElementById('editRepModel').value = item.model || '';
+      document.getElementById('editRepReceiveDate').value = item.receiveDate || '';
+      document.getElementById('editRepDueDate').value = item.dueDate || '';
+      document.getElementById('editRepSendForm').value = item.sendForm || 'ยังไม่ได้ส่ง';
+      document.getElementById('editRepairModal').classList.remove('hidden');
+    };
+
+    window.closeEditRepairModal = () => {
+      document.getElementById('editRepairModal').classList.add('hidden');
+    };
+
+    window.deleteRepairItem = id => {
+      const list = loadRepairs();
+      const target = list.find(r => r.id === id);
+      if (!target) return;
+      openConfirmDelete(`ยืนยันลบงานซ่อมของ "${target.customer}" (${target.id}) หรือไม่?`, () => {
+        saveRepairs(list.filter(r => r.id !== id));
+        expandedNotes.delete(id);
+        renderRepairViews();
+        sendToSheetOrQueue({ action: 'delete', id });
+      });
+    };
+
+    // ================= 3. Resource Hub + IndexedDB + Starred =================
+    function openFileDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(RES_DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(RES_STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function putBlob(id, blob) {
+      const db = await openFileDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(RES_STORE, 'readwrite');
+        tx.objectStore(RES_STORE).put(blob, id);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getBlob(id) {
+      const db = await openFileDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(RES_STORE, 'readonly');
+        const req = tx.objectStore(RES_STORE).get(id);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    window.openStoredFile = async function(id) {
+      try {
+        const blob = await getBlob(id);
+        if (!blob) {
+          const t = document.getElementById('resourceToast');
+          if (t) {
+            t.textContent = 'ไม่พบไฟล์ในเครื่องนี้ (แนะนำให้ฝากไฟล์บน Google Drive)';
+            setTimeout(() => { t.textContent = ''; }, 3000);
+          }
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch {
+        // ignore
+      }
+    };
+
+    window.copyText = function(text) {
+      if (!text) return;
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      temp.style.position = 'fixed';
+      temp.style.left = '-9999px';
+      document.body.appendChild(temp);
+      temp.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(temp);
+      const t = document.getElementById('resourceToast');
+      if (t) {
+        t.textContent = '✓ คัดลอกลิงก์แล้ว';
+        setTimeout(() => { t.textContent = ''; }, 1800);
+      }
+    };
+
+    function loadResources() {
+      const raw = localStorage.getItem(RES_META_KEY);
+      if (!raw) {
+        const seed = [
+          { id: 'RES-1', type: 'link', title: 'แบบฟอร์มส่งซ่อมเครื่องช่วยฟัง (12 สาขา)', category: 'แบบฟอร์ม', tags: ['ฟอร์มซ่อม', 'สาขา', 'ด่วน'], starred: true, url: 'https://forms.google.com', fileName: '' },
+          { id: 'RES-2', type: 'link', title: 'คู่มือตั้งค่า Connexx & ตรวจเช็กแบตเตอรี่', category: 'คู่มือ / เทคนิค', tags: ['คู่มือ', 'เทคนิค'], starred: true, url: 'https://example.com/connexx-guide', fileName: '' },
+          { id: 'RES-3', type: 'link', title: 'เงื่อนไขการรับประกันสินค้าและอะไหล่', category: 'เอกสารประกัน', tags: ['ประกัน', 'เงื่อนไข'], starred: false, url: 'https://example.com/warranty-terms', fileName: '' }
+        ];
+        localStorage.setItem(RES_META_KEY, JSON.stringify(seed));
+        return seed;
+      }
+      try {
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr.map(r => ({ ...r, starred: Boolean(r.starred) })) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveResources(items) {
+      localStorage.setItem(RES_META_KEY, JSON.stringify(items));
+      updateHomeCounts();
+    }
+
+    async function syncResourcesFromSheet(showToast = false) {
+      const apiUrl = getApiUrl();
+      if (!apiUrl || !navigator.onLine) return;
+      try {
+        const res = await fetch(`${apiUrl}?action=listResources`);
+        const json = await res.json();
+        if (!json.ok || !Array.isArray(json.data)) return;
+        const localItems = loadResources();
+        const localFileMap = new Map(localItems.filter(r => r.type === 'file').map(r => [r.id, r]));
+        const merged = json.data.map(item => ({
+          ...item,
+          starred: Boolean(item.starred),
+          tags: Array.isArray(item.tags) ? item.tags : []
+        }));
+        localFileMap.forEach((fileItem, id) => {
+          if (!merged.some(r => r.id === id)) merged.push(fileItem);
+        });
+        saveResources(merged);
+        renderResources();
+        if (showToast) {
+          const t = document.getElementById('resourceToast');
+          if (t) {
+            t.textContent = '✓ ซิงก์คลังไฟล์จาก Google Sheets แล้ว';
+            setTimeout(() => { t.textContent = ''; }, 2200);
+          }
+        }
+      } catch {}
+    }
+
+    function setResourceTab(tab) {
+      currentResourceTab = tab;
+      document.querySelectorAll('.restab-btn').forEach(btn => {
+        const active = btn.dataset.restab === tab;
+        btn.className = `restab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
+          active ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+        }`;
+      });
+      renderResources();
+    }
+
+    window.toggleStarResource = id => {
+      const updated = loadResources().map(r => r.id === id ? { ...r, starred: !r.starred } : r);
+      saveResources(updated);
+      renderResources();
+      const target = updated.find(r => r.id === id);
+      if (target && target.type !== 'file') {
+        sendToSheetOrQueue({ entity: 'resource', action: 'update', item: target });
+      }
+    };
+
+    window.deleteResource = id => {
+      const list = loadResources();
+      const target = list.find(r => r.id === id);
+      if (!target) return;
+      openConfirmDelete(`ยืนยันลบ "${target.title}" ออกจากคลังหรือไม่?`, async () => {
+        saveResources(list.filter(r => r.id !== id));
+        if (target.type === 'file') {
+          try {
+            const db = await openFileDb();
+            await new Promise((resolve, reject) => {
+              const tx = db.transaction(RES_STORE, 'readwrite');
+              tx.objectStore(RES_STORE).delete(id);
+              tx.oncomplete = resolve;
+              tx.onerror = () => reject(tx.error);
+            });
+          } catch {}
+        } else {
+          sendToSheetOrQueue({ entity: 'resource', action: 'delete', id });
+        }
+        renderResources();
+      });
+    };
+
+    function renderResources() {
+      const allItems = loadResources();
+      const starredTotal = allItems.filter(r => r.starred).length;
+      const countEl = document.getElementById('starredCount');
+      if (countEl) countEl.textContent = starredTotal;
+
+      const q = (document.getElementById('resSearch')?.value || '').trim().toLowerCase();
+      const cat = document.getElementById('resFilterCategory')?.value || 'ทั้งหมด';
+
+      const list = allItems.filter(item => {
+        if (currentResourceTab === 'starred' && !item.starred) return false;
+        if (cat !== 'ทั้งหมด' && item.category !== cat) return false;
+        if (!q) return true;
+        const hay = [item.title, item.category, item.fileName || '', item.url || '', ...(item.tags || [])].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+
+      list.sort((a, b) => Number(Boolean(b.starred)) - Number(Boolean(a.starred)));
+
+      const el = document.getElementById('resourceList');
+      if (!el) return;
+
+      if (!list.length) {
+        el.innerHTML = currentResourceTab === 'starred'
+          ? '<div class="md:col-span-2 bg-white rounded-2xl p-8 text-center text-slate-500 border border-slate-200">ยังไม่มีไฟล์หรือลิงก์ที่ติดดาว กดปุ่ม &#9734; บนการ์ดเพื่อปักหมุดไว้ที่นี่</div>'
+          : '<div class="md:col-span-2 bg-white rounded-2xl p-8 text-center text-slate-500 border border-slate-200">ยังไม่มีรายการที่ตรงกับคำค้นหา</div>';
+        return;
+      }
+
+      el.innerHTML = list.map(item => `
+        <div class="bg-white rounded-2xl p-4 border ${item.starred ? 'border-amber-300 ring-1 ring-amber-200/70' : 'border-slate-200/80'} shadow-sm flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${escapeHtml(item.category)}</span>
+                <span class="text-[11px] text-slate-400">${item.type === 'file' ? 'ไฟล์แนบ' : 'ลิงก์'}</span>
+              </div>
+              <button type="button" onclick="toggleStarResource('${escapeHtml(item.id)}')" title="${item.starred ? 'เอาดาวออก' : 'ติดดาว'}"
+                class="text-lg leading-none px-1.5 py-0.5 rounded-lg hover:bg-amber-50 transition cursor-pointer ${item.starred ? 'text-amber-500' : 'text-slate-300'}">
+                ${item.starred ? '&#9733;' : '&#9734;'}
+              </button>
+            </div>
+            <h3 class="font-semibold text-slate-900 mt-2">${escapeHtml(item.title)}</h3>
+            <p class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(item.type === 'file' ? (item.fileName || '') : (item.url || ''))}</p>
+            ${(item.tags || []).length ? `<div class="flex flex-wrap gap-1 mt-2">${item.tags.map(t => `<span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+            ${item.type === 'file'
+              ? `<button type="button" onclick="openStoredFile('${escapeHtml(item.id)}')" class="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer">เปิดไฟล์</button>`
+              : `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener" class="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium">เปิดลิงก์</a>
+                 <button type="button" data-url="${escapeHtml(item.url)}" onclick="copyText(this.dataset.url)" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer">คัดลอก</button>`
+            }
+            <button type="button" onclick="deleteResource('${escapeHtml(item.id)}')" class="text-xs px-3 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 ml-auto cursor-pointer">ลบ</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ================= Boot =================
+    document.addEventListener('DOMContentLoaded', () => {
+      const authForm = document.getElementById('authForm');
+      const authUserInput = document.getElementById('authUsernameInput');
+      const authInput = document.getElementById('authPasscodeInput');
+      const authError = document.getElementById('authError');
+      const authRemember = document.getElementById('authRemember');
+
+      authForm.addEventListener('submit', e => {
+        e.preventDefault();
+        if (authUserInput.value.trim() === COMPANY_USERNAME && authInput.value === COMPANY_PASSCODE) {
+          authError.classList.add('hidden');
+          if (authRemember.checked) localStorage.setItem(AUTH_SESSION_KEY, '1');
+          else sessionStorage.setItem(AUTH_SESSION_KEY, '1');
+          authUserInput.value = '';
+          authInput.value = '';
+          applyAuthState();
+          if (getApiUrl() && navigator.onLine) syncFromSheet(false);
+        } else {
+          authError.classList.remove('hidden');
+          authInput.select();
+        }
+      });
+
+      document.getElementById('btnLockApp').addEventListener('click', () => {
+        localStorage.removeItem(AUTH_SESSION_KEY);
+        sessionStorage.removeItem(AUTH_SESSION_KEY);
+        applyAuthState();
+      });
+
+      applyAuthState();
+
+      const branchSelect = document.getElementById('rBranch');
+      const filterBranch = document.getElementById('filterBranch');
+      branchSelect.innerHTML = BRANCHES.map(b => `<option value="${b}" ${b === 'ระยอง' ? 'selected' : ''}>สาขา${b}</option>`).join('');
+      filterBranch.innerHTML = '<option value="ทั้งหมด">ทุกสาขา</option>' + BRANCHES.map(b => `<option value="${b}">สาขา${b}</option>`).join('');
+
+      const todayStr = toInputDate(getCleanToday());
+      document.getElementById('purchaseDate').value = todayStr;
+      document.getElementById('rReceiveDate').value = todayStr;
+
+      document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+      document.getElementById('btnBackHome').addEventListener('click', () => setMode('home'));
+      document.getElementById('btnCancelDelete').addEventListener('click', closeConfirmDelete);
+      document.getElementById('btnConfirmDelete').addEventListener('click', () => {
+        const fn = pendingDeleteAction;
+        closeConfirmDelete();
+        if (typeof fn === 'function') fn();
+      });
+
+      document.getElementById('editRepairForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const id = document.getElementById('editRepId').value;
+        const list = loadRepairs();
+        const existing = list.find(r => r.id === id);
+        if (!existing) return;
+        const updatedItem = {
+          ...existing,
+          branch: document.getElementById('editRepBranch').value,
+          customer: document.getElementById('editRepCustomer').value.trim(),
+          model: document.getElementById('editRepModel').value.trim(),
+          receiveDate: document.getElementById('editRepReceiveDate').value,
+          dueDate: document.getElementById('editRepDueDate').value,
+          status: document.getElementById('editRepStatus').value,
+          sendForm: document.getElementById('editRepSendForm').value
+        };
+        saveRepairs(list.map(r => r.id === id ? updatedItem : r));
+        closeEditRepairModal();
+        renderRepairViews();
+        sendToSheetOrQueue({ action: 'update', item: updatedItem });
+      });
+
+      document.querySelectorAll('.rtab-btn').forEach(btn => btn.addEventListener('click', () => setRepairTab(btn.dataset.rtab)));
+      document.querySelectorAll('.restab-btn').forEach(btn => btn.addEventListener('click', () => setResourceTab(btn.dataset.restab)));
+
+      ['purchaseDate', 'warrantyYears'].forEach(id => {
+        document.getElementById(id).addEventListener('input', calculateWarranty);
+        document.getElementById(id).addEventListener('change', calculateWarranty);
+      });
+      document.getElementById('btnToday').addEventListener('click', () => {
+        document.getElementById('purchaseDate').value = toInputDate(getCleanToday());
+        calculateWarranty();
+      });
+      document.querySelectorAll('.quick-btn').forEach(btn => btn.addEventListener('click', () => {
+        document.getElementById('warrantyYears').value = btn.dataset.years;
+        calculateWarranty();
+      }));
+      document.querySelectorAll('input[name="countingRule"]').forEach(r => r.addEventListener('change', calculateWarranty));
+      document.getElementById('btnCopySummary').addEventListener('click', copySummaryToClipboard);
+
+      document.getElementById('btnSendToRepair').addEventListener('click', () => {
+        document.getElementById('rNote').value = `ประกัน ${latestWarrantyMeta.years} ปี | หมดอายุ ${latestWarrantyMeta.expiryStr} (${latestWarrantyMeta.statusLabel})`;
+        setMode('repair');
+        setRepairTab('create');
+      });
+
+      document.getElementById('repairForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const noteText = document.getElementById('rNote').value.trim();
+        const newItem = {
+          id: 'REP-' + Date.now().toString().slice(-5),
+          branch: document.getElementById('rBranch').value,
+          customer: document.getElementById('rCustomer').value.trim(),
+          model: document.getElementById('rModel').value.trim(),
+          receiveDate: document.getElementById('rReceiveDate').value,
+          dueDate: document.getElementById('rDueDate').value,
+          status: document.getElementById('rStatus').value,
+          sendForm: document.getElementById('rSendForm').value,
+          noteHistory: noteText ? [{ text: noteText, timestamp: nowStamp() }] : []
+        };
+        const list = loadRepairs();
+        list.unshift(newItem);
+        saveRepairs(list);
+        sendToSheetOrQueue({ action: 'create', item: newItem });
+
+        e.target.reset();
+        document.getElementById('rBranch').value = newItem.branch;
+        document.getElementById('rReceiveDate').value = toInputDate(getCleanToday());
+        const toast = document.getElementById('repairToast');
+        toast.textContent = `✓ บันทึกเข้าสาขา${newItem.branch}เรียบร้อยแล้ว`;
+        setTimeout(() => { toast.textContent = ''; }, 2600);
+      });
+
+      ['filterBranch', 'filterStatus', 'searchKeyword'].forEach(id => {
+        document.getElementById(id).addEventListener('input', renderRepairViews);
+        document.getElementById(id).addEventListener('change', renderRepairViews);
+      });
+
+      document.getElementById('btnExportCsv').addEventListener('click', () => {
+        const rows = [['รหัส', 'สาขา', 'ชื่อลูกค้า', 'รุ่น', 'วันที่รับ', 'วันที่คาดว่าจะเสร็จ', 'สถานะ', 'ส่งฟอร์ม', 'ประวัติหมายเหตุ']];
+        loadRepairs().forEach(r => rows.push([
+          r.id, r.branch, r.customer, r.model, r.receiveDate, r.dueDate, r.status, r.sendForm,
+          r.noteHistory.map(n => `[${n.timestamp}] ${n.text}`).join(' | ')
+        ]));
+        const csv = '\uFEFF' + rows.map(row => row.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',')).join('\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        a.download = `repair_tracking_${toInputDate(getCleanToday())}.csv`;
+        a.click();
+      });
+
+      const urlInput = document.getElementById('gasApiUrl');
+      const savedUrl = getApiUrl();
+      if (savedUrl) urlInput.value = savedUrl;
+      document.getElementById('btnSaveApiUrl').addEventListener('click', () => {
+        const val = urlInput.value.trim();
+        localStorage.setItem(API_URL_KEY, val);
+        if (val) syncFromSheet(true);
+        else updateSyncUiBadge('offline', 'โหมดออฟไลน์ (ยกเลิกการเชื่อมต่อแล้ว)');
+      });
+      document.getElementById('btnRefreshSync').addEventListener('click', () => syncFromSheet(true));
+      window.addEventListener('online', () => syncFromSheet(false));
+      window.addEventListener('offline', () => updateSyncUiBadge('offline', 'ไม่มีอินเทอร์เน็ต (โหมดออฟไลน์)'));
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && getApiUrl() && navigator.onLine) syncFromSheet(false);
+      });
+      setInterval(() => {
+        if (!document.hidden && getApiUrl() && navigator.onLine) syncFromSheet(false);
+      }, 60000);
+      updateSyncUiBadge(savedUrl && navigator.onLine ? 'syncing' : 'offline');
+      if (savedUrl && navigator.onLine) syncFromSheet(false);
+
+      const resType = document.getElementById('resType');
+      resType.addEventListener('change', () => {
+        const isFile = resType.value === 'file';
+        document.getElementById('resUrlWrap').classList.toggle('hidden', isFile);
+        document.getElementById('resFileWrap').classList.toggle('hidden', !isFile);
+      });
+
+      document.getElementById('resourceForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const type = resType.value;
+        const id = 'RES-' + Date.now().toString().slice(-6);
+        const tags = document.getElementById('resTags').value.split(',').map(s => s.trim()).filter(Boolean);
+        const newRes = {
+          id,
+          type,
+          title: document.getElementById('resTitle').value.trim(),
+          category: document.getElementById('resCategory').value,
+          tags,
+          starred: false,
+          url: '',
+          fileName: ''
+        };
+
+        if (type === 'file') {
+          const file = document.getElementById('resFile').files[0];
+          if (!file) return;
+          await putBlob(id, file);
+          newRes.fileName = file.name;
+        } else {
+          newRes.url = document.getElementById('resUrl').value.trim();
+          if (!newRes.url) return;
+        }
+
+        const list = loadResources();
+        list.unshift(newRes);
+        saveResources(list);
+        if (type === 'link') {
+          sendToSheetOrQueue({ entity: 'resource', action: 'create', item: newRes });
+        }
+        e.target.reset();
+        resType.dispatchEvent(new Event('change'));
+        renderResources();
+        const t = document.getElementById('resourceToast');
+        t.textContent = '✓ เพิ่มรายการเข้าคลังแล้ว';
+        setTimeout(() => { t.textContent = ''; }, 2000);
+      });
+
+      ['resSearch', 'resFilterCategory'].forEach(id => {
+        document.getElementById(id).addEventListener('input', renderResources);
+        document.getElementById(id).addEventListener('change', renderResources);
+      });
+
+      document.getElementById('btnExportResourcesJson').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(loadResources(), null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `resource_hub_${toInputDate(getCleanToday())}.json`;
+        a.click();
+      });
+
+      document.getElementById('importResourcesJson').addEventListener('change', async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const imported = JSON.parse(await file.text());
+          if (!Array.isArray(imported)) return;
+          const existing = loadResources();
+          const map = new Map(existing.map(r => [r.id, r]));
+          imported.forEach(r => { if (r && r.id) map.set(r.id, { ...r, starred: Boolean(r.starred) }); });
+          saveResources(Array.from(map.values()));
+          renderResources();
+        } catch {}
+        e.target.value = '';
+      });
+
+      calculateWarranty();
+      renderResources();
+      updateHomeCounts();
+    });
+  </script>
+</body>
+</html>
